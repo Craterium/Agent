@@ -8,11 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +22,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
+	"github.com/Craterium/Craterium/pkg/fileops"
 	"github.com/Craterium/Craterium/pkg/hostinfo"
 	"github.com/Craterium/Craterium/pkg/nodeapi"
 	"github.com/Craterium/Craterium/pkg/protocol"
@@ -439,11 +442,98 @@ func (l *Link) handlers(p *protocol.Peer) {
 		if err != nil || in.Token == "" {
 			return nil, errors.New("bad stream call")
 		}
-		if in.Kind != nodeapi.StreamGame {
-			return nil, fmt.Errorf("unknown stream kind %q (update the agent)", in.Kind)
+		switch in.Kind {
+		case nodeapi.StreamGame:
+			return nil, l.gameStream(ctx, in)
+		case nodeapi.StreamUpload:
+			return l.uploadStream(ctx, in)
+		case nodeapi.StreamDownload:
+			return nil, l.downloadStream(ctx, in)
 		}
-		return nil, l.gameStream(ctx, in)
+		return nil, fmt.Errorf("unknown stream kind %q (update the agent)", in.Kind)
 	})
+	p.Handle(nodeapi.CallFiles, func(ctx context.Context, data json.RawMessage) (any, error) {
+		in, err := decode[nodeapi.FilesOp](data)
+		if err != nil || in.Server == "" {
+			return nil, errors.New("bad call")
+		}
+		root, err := l.root(in.Server)
+		if err != nil {
+			return nil, err
+		}
+		defer root.Close()
+		res, err := fileops.Do(root, in.Op, in.Params)
+		return res, fileErr(err)
+	})
+}
+
+// root opens a server's folder, for file operations.
+func (l *Link) root(id string) (*os.Root, error) {
+	l.mu.Lock()
+	_, known := l.specs[id]
+	l.mu.Unlock()
+	if !known {
+		return nil, &protocol.RemoteError{Code: fileops.CodeNotFound, Message: "This node does not know that server."}
+	}
+	r, err := os.OpenRoot(l.rt.Dir(id))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, &protocol.RemoteError{Code: fileops.CodeConflict, Message: "The server has no files yet. Install it first."}
+	}
+	return r, err
+}
+
+// fileErr carries a fileops error code to the panel.
+func fileErr(err error) error {
+	var fe *fileops.Error
+	if errors.As(err, &fe) {
+		return &protocol.RemoteError{Code: fe.Code, Message: fe.Message}
+	}
+	return err
+}
+
+// openStream dials the panel's stream endpoint for a stream.open call.
+func (l *Link) openStream(ctx context.Context, token string) (net.Conn, error) {
+	ws, err := l.dial(context.WithoutCancel(ctx), l.wsURL(nodeapi.StreamPath)+"?token="+url.QueryEscape(token))
+	if err != nil {
+		return nil, err
+	}
+	ws.SetReadLimit(maxFrame)
+	return websocket.NetConn(context.Background(), ws, websocket.MessageBinary), nil
+}
+
+// uploadStream stores what the panel sends; the reply carries the size.
+func (l *Link) uploadStream(ctx context.Context, in nodeapi.StreamOpen) (any, error) {
+	root, err := l.root(in.Server)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	c, err := l.openStream(ctx, in.Token)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	n, err := fileops.Upload(root, in.Path, c)
+	if err != nil {
+		return nil, fileErr(err)
+	}
+	return nodeapi.UploadResult{Size: n}, nil
+}
+
+// downloadStream sends a file or a zip and closes the stream.
+func (l *Link) downloadStream(ctx context.Context, in nodeapi.StreamOpen) error {
+	root, err := l.root(in.Server)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	c, err := l.openStream(ctx, in.Token)
+	if err != nil {
+		return err
+	}
+	err = fileops.WriteDownload(root, in.Paths, c)
+	c.Close()
+	return fileErr(err)
 }
 
 // gameStream connects the server's game port to a new stream to the panel.
@@ -461,12 +551,11 @@ func (l *Link) gameStream(ctx context.Context, in nodeapi.StreamOpen) error {
 	if err != nil {
 		return fmt.Errorf("the server is not reachable on the node: %w", err)
 	}
-	ws, err := l.dial(context.WithoutCancel(ctx), l.wsURL(nodeapi.StreamPath)+"?token="+url.QueryEscape(in.Token))
+	panel, err := l.openStream(ctx, in.Token)
 	if err != nil {
 		backend.Close()
 		return err
 	}
-	panel := websocket.NetConn(context.Background(), ws, websocket.MessageBinary)
 	go pipe(panel, backend)
 	return nil
 }

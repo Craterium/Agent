@@ -1,8 +1,10 @@
 github.com/BurntSushi/toml v1.6.0 h1:dRaEfpa2VI55EwlIW72hMRHdWouJeRF7TPYhI+AUQjk=
 github.com/BurntSushi/toml v1.6.0/go.mod h1:ukJfTF/6rtPPRCnwkur4qwRxa8vTRFBF0uk2lLoLwho=
-github.com/Craterium/Craterium v0.0.0-20261130173703-e83c40da5602 h1:OLVT3Sm5tFH89wSJXWlA91A5aJ/5HlL+hRY8WOJpKj8=
-github.com/Craterium/Craterium v0.0.0-20261130173703-e83c40da5602/go.mod h1:vChy2AsO/8THX5/ZPIMKRJ/n15EAtshlvKMaGoywtj4=
+github.com/Craterium/Craterium v0.0.0-20261130174304-f7f9cefc43ad h1:8nZP8kmUlODwDmBbOjecWnZZ0YDUezSYB7n0i915NC8=
+github.com/Craterium/Craterium v0.0.0-20261130174304-f7f9cefc43ad/go.mod h1:vChy2AsO/8THX5/ZPIMKRJ/n15EAtshlvKMaGoywtj4=
 github.com/coder/websocket v1.8.15 h1:6B2JPeOGlpff2Uz6vOEH1Vzpi0iUz20A+lPVhPHtNUA=
 github.com/coder/websocket v1.8.15/go.mod h1:NX3SzP+inril6yawo5CQXx8+fk145lPDC6pumgx0mVg=
+github.com/klauspost/compress v1.20.4 h1:dD0v/bvxtjCBqQu6sx1TNWkalEY5lNTIe+HY9w8TeNI=
+github.com/klauspost/compress v1.20.4/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=
 go.yaml.in/yaml/v3 v3.0.6 h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=
 go.yaml.in/yaml/v3 v3.0.6/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=

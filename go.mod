@@ -4,8 +4,11 @@ go 1.26.0
 
 require (
 	github.com/BurntSushi/toml v1.6.0
-	github.com/Craterium/Craterium v0.0.0-20261130173703-e83c40da5602
+	github.com/Craterium/Craterium v0.0.0-20261130174304-f7f9cefc43ad
 	github.com/coder/websocket v1.8.15
 )
 
-require go.yaml.in/yaml/v3 v3.0.6 // indirect
+require (
+	github.com/klauspost/compress v1.20.4 // indirect
+	go.yaml.in/yaml/v3 v3.0.6 // indirect
+)
