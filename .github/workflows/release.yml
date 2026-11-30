@@ -128,6 +128,9 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # the tag this run is for: when two tags point at the same commit (an rc
+          # and the final release), GoReleaser would otherwise pick either
+          GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
 
   # release.json: the signed statement the updaters in the panel and the agents
   # trust (pkg/selfupdate). It names checksums.txt and the image digest.
