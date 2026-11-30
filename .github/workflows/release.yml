@@ -128,3 +128,34 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # release.json: the signed statement the updaters in the panel and the agents
+  # trust (pkg/selfupdate). It names checksums.txt and the image digest.
+  # Needs the secret RELEASE_SIGNING_KEY (see tools/releasesign).
+  sign:
+    needs: [image, binaries]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # attach release.json to the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: "1.26.x"
+          check-latest: true
+      - name: sign release.json
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ -z "$RELEASE_SIGNING_KEY" ]; then
+            echo "::error::the secret RELEASE_SIGNING_KEY is missing: panels and agents will not update to this release"
+            exit 1
+          fi
+          mkdir -p dist
+          gh release download "$TAG" --pattern checksums.txt --dir dist
+          go run github.com/Craterium/Craterium/tools/releasesign -project craterium-agent -version "$TAG" \
+            -checksums dist/checksums.txt -image "ghcr.io/${GITHUB_REPOSITORY,,}@$DIGEST" -out dist
+          gh release upload "$TAG" dist/release.json dist/release.json.sig

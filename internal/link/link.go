@@ -52,6 +52,9 @@ type Link struct {
 
 	events chan queued
 
+	// OnUpdate answers agent.update (set by main); nil: updates are off
+	OnUpdate func(ctx context.Context, in nodeapi.AgentUpdate) (nodeapi.AgentUpdateResult, error)
+
 	mu       sync.Mutex
 	peer     *protocol.Peer
 	apiURL   string
@@ -459,6 +462,16 @@ func (l *Link) handlers(p *protocol.Peer) {
 		return nil, fmt.Errorf("unknown stream kind %q (update the agent)", in.Kind)
 	})
 	l.backupHandlers(p)
+	p.Handle(nodeapi.CallUpdate, func(ctx context.Context, data json.RawMessage) (any, error) {
+		in, err := decode[nodeapi.AgentUpdate](data)
+		if err != nil {
+			return nil, errors.New("bad call")
+		}
+		if l.OnUpdate == nil {
+			return nil, errors.New("this agent cannot update itself")
+		}
+		return l.OnUpdate(ctx, in)
+	})
 	p.Handle(nodeapi.CallFiles, func(ctx context.Context, data json.RawMessage) (any, error) {
 		in, err := decode[nodeapi.FilesOp](data)
 		if err != nil || in.Server == "" {

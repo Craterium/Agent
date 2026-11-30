@@ -12,6 +12,8 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -20,6 +22,8 @@ import (
 	"github.com/Craterium/Craterium/pkg/craterapi"
 	"github.com/Craterium/Craterium/pkg/dockerapi"
 	"github.com/Craterium/Craterium/pkg/hostinfo"
+	"github.com/Craterium/Craterium/pkg/nodeapi"
+	"github.com/Craterium/Craterium/pkg/selfupdate"
 	"github.com/Craterium/Craterium/pkg/serverrt"
 )
 
@@ -34,6 +38,13 @@ func main() {
 }
 
 func run() error {
+	// an update helper container runs the new binary in this mode (pkg/selfupdate)
+	if len(os.Args) == 3 && os.Args[1] == selfupdate.HelperFlag {
+		log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+		defer cancel()
+		return selfupdate.Helper(ctx, dockerapi.New("/var/run/docker.sock"), os.Args[2], log)
+	}
 	configPath := flag.String("config", cmp.Or(os.Getenv("CRATERIUM_AGENT_CONFIG"), "/etc/craterium-agent/config.toml"), "config file")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
@@ -73,15 +84,69 @@ func run() error {
 		}
 	}
 	l.SetRuntime(rt)
+
+	// updates: the panel asks (agent.update); the agent installs its own
+	// verified release, answers, and restarts with its servers left running
+	runCtx, stopRun := context.WithCancel(ctx)
+	defer stopRun()
+	src := &selfupdate.Source{Repo: "Craterium/Agent", Project: "craterium-agent"}
+	// a fork or mirror: its own release API and keys
+	src.API = os.Getenv("CRATERIUM_AGENT_UPDATE_API")
+	if v := os.Getenv("CRATERIUM_AGENT_UPDATE_KEYS"); v != "" {
+		src.Keys = append(append([]string(nil), selfupdate.TrustedKeys...), strings.Split(v, ",")...)
+	}
+	self := selfupdate.NewSelf(src, version, serverrt.SelfContainer(), dockerapi.SocketPath(cfg.DockerSocket))
+	restartWith, restarting := "", false
+	var updMu sync.Mutex
+	l.OnUpdate = func(ctx context.Context, in nodeapi.AgentUpdate) (nodeapi.AgentUpdateResult, error) {
+		updMu.Lock()
+		defer updMu.Unlock()
+		res := nodeapi.AgentUpdateResult{Current: version, Mode: self.Mode, Blocked: self.Blocked}
+		if restarting {
+			res.Started = true
+			return res, nil
+		}
+		rel, err := self.Src.Latest(ctx, version, in.Prerelease)
+		if err != nil {
+			return res, fmt.Errorf("check for updates: %w", err)
+		}
+		if rel == nil {
+			return res, nil
+		}
+		res.Latest = rel.Version
+		if in.CheckOnly || self.Mode == selfupdate.ModeNone {
+			return res, nil
+		}
+		log.Info("installing update", "from", version, "to", rel.Version, "mode", self.Mode)
+		exe, err := self.Install(ctx, rel)
+		if err != nil {
+			return res, err
+		}
+		res.Started, restarting = true, true
+		if exe != "" {
+			restartWith = exe
+			// let the reply reach the panel, then restart
+			time.AfterFunc(time.Second, stopRun)
+		}
+		return res, nil
+	}
 	// before any server starts: finish or roll back a restore a crash interrupted
 	l.RecoverBackups(log)
 	log.Info("craterium-agent starting", "version", version, "panel", cfg.PanelURL, "data_dir", cfg.DataDir,
 		"docker", hello.Docker.Available, "java", len(hello.Java))
 
-	l.Run(ctx)
+	l.Run(runCtx)
 
-	log.Info("stopping", "keep_servers_running", cfg.KeepServersRunning)
-	rt.Shutdown(cfg.KeepServersRunning)
+	updMu.Lock()
+	keep := cfg.KeepServersRunning || restarting // an update never takes the servers down
+	exe := restartWith
+	updMu.Unlock()
+	log.Info("stopping", "keep_servers_running", keep)
+	rt.Shutdown(keep)
+	if exe != "" {
+		stop()
+		return selfupdate.Reexec(exe) // returns only if the exec failed
+	}
 	return nil
 }
 
