@@ -6,8 +6,9 @@ Runs Minecraft servers on a node for a [Craterium](https://github.com/Craterium/
 - **The same runtime as the panel.** Servers run natively (Java on the node) or in Docker, through [`pkg/serverrt`](https://github.com/Craterium/Craterium/tree/main/pkg/serverrt). That is the same code the panel uses for its own local node.
 - **Game traffic goes through the panel.** Players connect to the panel's proxy. For each player the agent opens its own stream to the panel and connects it to the server's port on the node. Each player has their own TCP connection, so a slow player never stalls the others. Every player's traffic does pass through the panel host twice, so the panel's bandwidth limits how many players it can carry.
 - **Servers outlive the agent.** When the agent restarts (for an update), running servers keep running and are reconnected.
+- **Backups stay on the node.** The panel decides when to back up, restore and delete (schedules, retention, pausing saves); the agent writes the archives to `<data_dir>/backups/<server id>` (readable by the agent's user only) and, when S3 is set up in the panel, uploads them from the node. The panel sends the S3 settings with each upload or restore; the agent never stores them. A restore that a crash interrupted is rolled back when the agent starts.
 
-Not in this version: files, config editing, backups and schedules of remote servers. The panel shows those for its local node only.
+Not in this version: game traffic straight to the node (players always connect through the panel's proxy).
 
 ## Install
 
