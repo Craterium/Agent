@@ -27,6 +27,29 @@ less install.sh
 sudo sh install.sh --panel https://panel.example.com --token crtn_...
 ```
 
+The installer downloads the release archive and `checksums.txt`, refuses to install if the sha256 does not match, and, if [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) is installed, also checks that `checksums.txt` was signed by this repository's release workflow. It then installs `/usr/local/bin/craterium-agent`, creates the system user `craterium-agent` (no login shell, home is the data folder), the data folder `/var/lib/craterium-agent` (0750), the config `/etc/craterium-agent/config.toml` and the systemd unit `craterium-agent.service` (enabled and started). It never prints the token.
+
+| Option | |
+|---|---|
+| `--panel URL`, `--token TOKEN` | Required on the first install. Later runs keep the config and replace only what you pass. |
+| `--token-file FILE` | Read the token from a file instead, so it stays out of `ps` and your shell history. |
+| `--version VERSION` | A specific release, e.g. `1.2.0` (default: the latest). |
+| `--data-dir DIR` | Another data folder (the installer allows it in the unit's sandbox). |
+| `--no-start` | Install and enable the service, but do not start or restart it. |
+| `--uninstall` | Stop and remove the service and the binary. Keeps the config, the data folder and the user, and prints how to remove them. |
+
+To upgrade, run the installer again. Running servers keep running while the agent restarts.
+
+To run Docker servers as well, the agent's user needs the Docker socket. The installer does not do this for you (see [Security notes](#security-notes)):
+
+```bash
+sudo usermod -aG docker craterium-agent && sudo systemctl restart craterium-agent
+```
+
+The service runs in a systemd sandbox that native servers inherit: the file system is read-only except the data folder, `/tmp` and `/var/tmp`, and `/home` is hidden. Change it with `sudo systemctl edit craterium-agent`, not in the unit file (an upgrade replaces that).
+
+**Windows and macOS:** the [releases](https://github.com/Craterium/Agent/releases) have archives with the binary (Windows amd64, macOS arm64), but no installer or service. Run `craterium-agent -config <file>` yourself. These builds are less tested than Linux.
+
 **Docker** (Docker servers only):
 
 ```bash
@@ -39,6 +62,8 @@ docker run -d --name craterium-agent --restart unless-stopped --network host \
 ```
 
 Host networking lets the agent reach the servers' ports on the host's loopback. The data folder must have the same path inside the container and on the host, because the server containers mount it by its host path.
+
+The image has no Java, so it runs Docker servers only. It runs as root, because it needs the Docker socket (which is root on the node anyway). It is signed with cosign and carries an SBOM and provenance; the release notes show how to verify it.
 
 ## Configuration
 
@@ -56,7 +81,7 @@ Host networking lets the agent reach the servers' ports on the host's loopback. 
 
 ## Security notes
 
-- The node token lets anyone holding it act as this node towards the panel: they can see the commands sent to its servers and answer for them. Keep the config readable by the agent's user only (the installer makes it 0600). Rotate the token in the panel if it leaks.
+- The node token lets anyone holding it act as this node towards the panel: they can see the commands sent to its servers and answer for them. Keep the config readable by the agent's user only (the installer makes it 0640, owned by `root:craterium-agent`: the agent can read it but not change it, and nobody else can read it). Rotate the token in the panel if it leaks.
 - **Native servers run as the agent's own user.** A plugin can read the node token and, if that user is in the `docker` group, take over the host through the Docker socket. Prefer Docker servers, and do not add the agent user to `docker` on nodes that only run native servers.
 - Access to the Docker socket is root on the node. That is how Docker works, not something specific to Craterium.
 
@@ -66,11 +91,29 @@ Host networking lets the agent reach the servers' ports on the host's loopback. 
 go build ./cmd/craterium-agent
 ```
 
+`make help` lists the targets: `make check` runs what CI runs (vet for every release target, tests, third-party notices, shellcheck), `make notices` regenerates `THIRD_PARTY_NOTICES.txt` after a dependency changes (CI fails if it is stale or a license is not allowed with AGPL-3.0), `make docker` builds the image.
+
 To work against an unreleased panel checkout, use a `go.work` (it is git-ignored):
 
 ```bash
 go work init . ../craterium
 ```
+
+## Releasing
+
+Push a tag on main:
+
+```bash
+git tag -a v1.2.0 -m v1.2.0
+git push origin v1.2.0
+```
+
+`.github/workflows/release.yml` runs CI first, then:
+
+- GoReleaser builds the archives (Linux amd64 and arm64 with `install.sh` and the systemd unit, Windows amd64, macOS arm64), `checksums.txt` and its keyless cosign signature, and creates the GitHub Release with `install.sh` as an asset of its own. The panel's install command downloads `releases/latest/download/install.sh`, so the newest release that is not a pre-release must have it.
+- The image `ghcr.io/craterium/agent` is built for linux/amd64 and linux/arm64, pushed as `1.2.0`, `1.2`, `1` and `latest` (pre-releases such as `v1.3.0-rc.1` get only their own tag; `v0.x` gets no major tag), signed with cosign, with SBOM and provenance, and scanned with Trivy (report only).
+
+`install.sh` checks the signature for the identity `https://github.com/Craterium/Agent/.github/workflows/release.yml@refs/tags/<tag>`: keep the signing in `release.yml`. Test a release locally without publishing with `make snapshot` (needs GoReleaser).
 
 ## License
 
