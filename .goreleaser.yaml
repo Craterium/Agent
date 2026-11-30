@@ -1,0 +1,129 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+version: 2
+
+project_name: craterium-agent
+
+before:
+  hooks:
+    # the archives carry THIRD_PARTY_NOTICES.txt; refuse to ship a stale one or a license not allowed with AGPL-3.0
+    - go run ./tools/notices -check
+
+builds:
+  # Linux: the supported target (install.sh, systemd unit, container image)
+  - id: linux
+    main: ./cmd/craterium-agent
+    binary: craterium-agent
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    goos: [linux]
+    goarch: [amd64, arm64]
+  # Windows and macOS: the runtime builds and runs there, but there is no installer or service; run it by hand
+  - id: other
+    main: ./cmd/craterium-agent
+    binary: craterium-agent
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    goos: [windows, darwin]
+    goarch: [amd64, arm64]
+    ignore:
+      - goos: windows
+        goarch: arm64
+      - goos: darwin
+        goarch: amd64
+
+archives:
+  # install.sh extracts the binary and packaging/craterium-agent.service from these;
+  # keep the name template and the file layout in sync with it
+  - id: linux
+    ids: [linux]
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+      - THIRD_PARTY_NOTICES.txt
+      - install.sh
+      - packaging/craterium-agent.service
+  - id: other
+    ids: [other]
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+      - THIRD_PARTY_NOTICES.txt
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+  # install.sh is also a release asset of its own; list it so it can be verified like the archives
+  extra_files:
+    - glob: ./install.sh
+
+# keyless: the workflow's OIDC identity signs checksums.txt, which covers every archive and install.sh
+signs:
+  - cmd: cosign
+    artifacts: checksum
+    signature: "${artifact}.sigstore.json"
+    args:
+      - sign-blob
+      - --bundle=${signature}
+      - --yes
+      - ${artifact}
+
+changelog:
+  use: github
+  sort: asc
+  filters:
+    exclude:
+      - "^chore\\(deps\\)"
+      - "^ci\\(deps\\)"
+
+release:
+  prerelease: auto
+  # standalone asset, so https://github.com/Craterium/Agent/releases/latest/download/install.sh works
+  extra_files:
+    - glob: ./install.sh
+  footer: |
+    ## Install
+
+    On a Linux node (amd64 or arm64), with the panel URL and node token from the panel (Nodes, Add node):
+
+    ```sh
+    curl -fsSL https://github.com/{{ .Env.GITHUB_REPOSITORY }}/releases/download/{{ .Tag }}/install.sh -o install.sh
+    less install.sh
+    sudo sh install.sh --version {{ .Version }} --panel https://panel.example.com --token crtn_...
+    ```
+
+    Windows and macOS archives contain the binary only (no installer or service).
+
+    ## Verify
+
+    ```sh
+    cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json \
+      --certificate-identity 'https://github.com/{{ .Env.GITHUB_REPOSITORY }}/.github/workflows/release.yml@refs/tags/{{ .Tag }}' \
+      --certificate-oidc-issuer https://token.actions.githubusercontent.com
+    sha256sum --ignore-missing -c checksums.txt
+    ```
+
+    ## Container
+
+    ```sh
+    docker pull ghcr.io/{{ tolower .Env.GITHUB_REPOSITORY }}:{{ .Version }}
+    cosign verify ghcr.io/{{ tolower .Env.GITHUB_REPOSITORY }}:{{ .Version }} \
+      --certificate-identity 'https://github.com/{{ .Env.GITHUB_REPOSITORY }}/.github/workflows/release.yml@refs/tags/{{ .Tag }}' \
+      --certificate-oidc-issuer https://token.actions.githubusercontent.com
+    ```
