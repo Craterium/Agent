@@ -21,6 +21,9 @@ ARG TARGETVARIANT
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-mod=readonly
 WORKDIR /src
 COPY go.mod go.sum ./
+# git: when proxy.golang.org cannot serve a fresh panel commit yet, go falls
+# back to fetching it from GitHub; go.sum pins its hash either way
+RUN apk add --no-cache git
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY cmd ./cmd
 COPY internal ./internal
