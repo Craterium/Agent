@@ -1,0 +1,84 @@
+# Craterium agent: connects this node to a Craterium panel and runs its servers.
+# Installed by install.sh to /etc/systemd/system/craterium-agent.service. Do not
+# edit it there (an upgrade replaces it); put changes in a drop-in instead:
+#   sudo systemctl edit craterium-agent
+#
+# Native servers (Java) are child processes of the agent and inherit everything
+# below: user, limits, umask and the sandbox. Every setting here is chosen so a
+# Minecraft server still runs under it.
+
+[Unit]
+Description=Craterium agent
+Documentation=https://github.com/Craterium/Agent
+Wants=network-online.target
+# docker.service only orders the start when Docker is installed; it is not required
+After=network-online.target docker.service
+
+[Service]
+Type=simple
+User=craterium-agent
+Group=craterium-agent
+ExecStart=/usr/local/bin/craterium-agent -config /etc/craterium-agent/config.toml
+Restart=on-failure
+RestartSec=5s
+
+# Servers must survive a restart of the agent (an upgrade, a crash). The runtime
+# starts each native server in its own process group (Setpgid), so a signal to
+# the agent does not reach it, but they all stay in this unit's cgroup. With the
+# default KillMode=control-group, `systemctl stop/restart` would kill every
+# server in that cgroup. KillMode=process sends SIGTERM (and SIGKILL after
+# TimeoutStopSec) to the agent's main process only; the servers keep running and
+# the next agent start reconnects them (keep_servers_running = true, the
+# default). systemd logs "left-over process" for them on start; that is expected.
+# At shutdown of the machine, systemd's final kill sends them SIGTERM, which a
+# Minecraft server handles by saving and stopping.
+KillMode=process
+# a server killed by the kernel's OOM killer must not take the agent unit down
+# (the default OOMPolicy=stop would stop the unit on any OOM kill in its cgroup)
+OOMPolicy=continue
+
+# Java servers keep many files and threads open (worlds, plugins, Netty)
+LimitNOFILE=1048576
+TasksMax=infinity
+# files the agent and servers create are not readable by other users
+UMask=0027
+
+# ---- sandbox (servers inherit it) ----
+NoNewPrivileges=yes
+# The whole file system is read-only except the data folder (servers live in
+# <data_dir>/servers). install.sh adds a drop-in with ReadWritePaths for a
+# different --data-dir. The Docker socket still works: connecting to a socket
+# is not a write to the file system.
+ProtectSystem=strict
+ReadWritePaths=/var/lib/craterium-agent
+# Java writes to /tmp (hsperfdata, native libraries that Netty, SQLite JDBC
+# and plugins unpack there). PrivateTmp=yes is deliberately NOT used: systemd
+# deletes a unit's private /tmp whenever the agent stops, and with
+# KillMode=process the servers that keep running would lose their /tmp under
+# them on every agent restart. /tmp and /var/tmp stay the shared ones, writable.
+ReadWritePaths=/tmp /var/tmp
+# /home, /root and /run/user are invisible; the agent's home is its data folder
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+# read-only cgroupfs: the JVM reads its CPU and memory limits from it, never writes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+# Not used, on purpose:
+# - MemoryDenyWriteExecute: breaks the JVM's JIT compiler.
+# - SystemCallFilter: plugins run arbitrary Java and native code; a missing
+#   system call shows up as an obscure EPERM inside a plugin.
+# - ProtectProc=invisible / ProcSubset=pid: the agent reads /proc/stat and
+#   /proc/meminfo for node stats and /proc/<pid>/stat to re-adopt servers.
+
+[Install]
+WantedBy=multi-user.target
