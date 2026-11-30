@@ -73,6 +73,8 @@ func run() error {
 		}
 	}
 	l.SetRuntime(rt)
+	// before any server starts: finish or roll back a restore a crash interrupted
+	l.RecoverBackups(log)
 	log.Info("craterium-agent starting", "version", version, "panel", cfg.PanelURL, "data_dir", cfg.DataDir,
 		"docker", hello.Docker.Available, "java", len(hello.Java))
 

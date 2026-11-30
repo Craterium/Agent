@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -22,6 +23,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
+	"github.com/Craterium/Craterium/pkg/backupfs"
 	"github.com/Craterium/Craterium/pkg/fileops"
 	"github.com/Craterium/Craterium/pkg/hostinfo"
 	"github.com/Craterium/Craterium/pkg/nodeapi"
@@ -45,6 +47,7 @@ type Link struct {
 	version string
 	dataDir string
 	rt      *serverrt.Manager
+	disk    backupfs.Disk // <data_dir>/backups/<server id>
 	log     *slog.Logger
 
 	events chan queued
@@ -78,6 +81,7 @@ func New(panelURL, token, version, dataDir string, log *slog.Logger) (*Link, err
 // SetRuntime wires the server runtime; its events go to the panel.
 func (l *Link) SetRuntime(rt *serverrt.Manager) {
 	l.rt = rt
+	l.disk = backupfs.Disk{Root: filepath.Join(l.dataDir, "backups"), ServerDir: rt.Dir}
 	rt.SetListener(func(id string, ev serverrt.Event) { l.events <- queued{id, ev} })
 }
 
@@ -449,9 +453,12 @@ func (l *Link) handlers(p *protocol.Peer) {
 			return l.uploadStream(ctx, in)
 		case nodeapi.StreamDownload:
 			return nil, l.downloadStream(ctx, in)
+		case nodeapi.StreamBackupDownload:
+			return nil, l.backupStream(ctx, in)
 		}
 		return nil, fmt.Errorf("unknown stream kind %q (update the agent)", in.Kind)
 	})
+	l.backupHandlers(p)
 	p.Handle(nodeapi.CallFiles, func(ctx context.Context, data json.RawMessage) (any, error) {
 		in, err := decode[nodeapi.FilesOp](data)
 		if err != nil || in.Server == "" {
