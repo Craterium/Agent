@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/BurntSushi/toml v1.6.0
-	github.com/Craterium/Craterium v0.0.0-20261130185708-694ab012156b
+	github.com/Craterium/Craterium v0.1.2-0.20261201143521-a823e74fe94c
 	github.com/coder/websocket v1.8.15
 )
 

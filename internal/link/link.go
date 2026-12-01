@@ -260,7 +260,11 @@ func (l *Link) metrics(ctx context.Context) {
 			return
 		case now := <-t.C:
 			u := s.Sample()
-			l.notify(nodeapi.NotifyMetrics, nodeapi.Metrics{At: now.Unix(), CPU: u.CPU, MemUsed: u.MemUsed, MemTotal: u.MemTotal, DiskUsed: u.DiskUsed, DiskTotal: u.DiskTotal})
+			m := nodeapi.Metrics{At: now.Unix(), CPU: u.CPU, MemUsed: u.MemUsed, MemTotal: u.MemTotal, DiskUsed: u.DiskUsed, DiskTotal: u.DiskTotal}
+			if l.rt != nil {
+				m.Servers = l.rt.SampleUsage(ctx) // per-server CPU and RAM for the server charts
+			}
+			l.notify(nodeapi.NotifyMetrics, m)
 		}
 	}
 }
