@@ -124,7 +124,8 @@ func fail(err error) {
 
 func goCmd(env []string, args ...string) (string, error) {
 	cmd := exec.Command("go", args...)
-	cmd.Env = append(os.Environ(), env...)
+	// a local go.work would make workspace modules look like this repo and drop them
+	cmd.Env = append(append(os.Environ(), "GOWORK=off"), env...)
 	cmd.Stderr = os.Stderr
 	b, err := cmd.Output()
 	return strings.TrimSpace(string(b)), err
