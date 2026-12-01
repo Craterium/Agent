@@ -21,6 +21,7 @@ import (
 	"github.com/Craterium/Agent/internal/link"
 	"github.com/Craterium/Craterium/pkg/craterapi"
 	"github.com/Craterium/Craterium/pkg/dockerapi"
+	"github.com/Craterium/Craterium/pkg/fileops"
 	"github.com/Craterium/Craterium/pkg/hostinfo"
 	"github.com/Craterium/Craterium/pkg/nodeapi"
 	"github.com/Craterium/Craterium/pkg/selfupdate"
@@ -66,6 +67,7 @@ func run() error {
 	defer stop()
 
 	hostinfo.DockerSocket = cfg.DockerSocket
+	fileops.UserAgent = "Craterium-Agent/" + version + " (+https://github.com/Craterium/Agent)"
 	hello := hostinfo.Describe(ctx, version, cfg.DataDir)
 	l, err := link.New(cfg.PanelURL, cfg.Token, version, cfg.DataDir, log)
 	if err != nil {

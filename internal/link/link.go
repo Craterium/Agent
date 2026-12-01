@@ -486,7 +486,8 @@ func (l *Link) handlers(p *protocol.Peer) {
 			return nil, err
 		}
 		defer root.Close()
-		res, err := fileops.Do(root, in.Op, in.Params)
+		// the context stops a plugin download when the panel gives up
+		res, err := fileops.DoContext(ctx, root, in.Op, in.Params)
 		return res, fileErr(err)
 	})
 }

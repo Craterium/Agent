@@ -10,7 +10,7 @@ Summary
   Go modules compiled into the craterium-agent binary:
     Go standard library and runtime                                  BSD-3-Clause, Go-PATENTS
     github.com/BurntSushi/toml@v1.6.0                                MIT
-    github.com/Craterium/Craterium@v0.1.2-0.20261201143521-a823e74fe94c AGPL-3.0
+    github.com/Craterium/Craterium@v0.1.2-0.20261201143754-65263188029d AGPL-3.0
     github.com/coder/websocket@v1.8.15                               ISC
     github.com/klauspost/compress@v1.20.4                            Apache-2.0, BSD-3-Clause, MIT
     go.yaml.in/yaml/v3@v3.0.6                                        Apache-2.0, MIT
@@ -105,7 +105,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-github.com/Craterium/Craterium@v0.1.2-0.20261201143521-a823e74fe94c (AGPL-3.0)
+github.com/Craterium/Craterium@v0.1.2-0.20261201143754-65263188029d (AGPL-3.0)
 ------------------------------------------------------------------------------
 --- LICENSE ---
 
