@@ -1,7 +1,7 @@
 github.com/BurntSushi/toml v1.6.0 h1:dRaEfpa2VI55EwlIW72hMRHdWouJeRF7TPYhI+AUQjk=
 github.com/BurntSushi/toml v1.6.0/go.mod h1:ukJfTF/6rtPPRCnwkur4qwRxa8vTRFBF0uk2lLoLwho=
-github.com/Craterium/Craterium v0.1.2-0.20261201143754-65263188029d h1:l2PHzxXLwpY1TJPiU8cqwrsmmRwrglA/+VfJbqBWFHA=
-github.com/Craterium/Craterium v0.1.2-0.20261201143754-65263188029d/go.mod h1:vChy2AsO/8THX5/ZPIMKRJ/n15EAtshlvKMaGoywtj4=
+github.com/Craterium/Craterium v0.2.1-0.20261202192117-a9e9eba93570 h1:E29qPKbrUmoZrZWiUADm+2XJqWyrnhBqC8vny9lwaaY=
+github.com/Craterium/Craterium v0.2.1-0.20261202192117-a9e9eba93570/go.mod h1:vChy2AsO/8THX5/ZPIMKRJ/n15EAtshlvKMaGoywtj4=
 github.com/coder/websocket v1.8.15 h1:6B2JPeOGlpff2Uz6vOEH1Vzpi0iUz20A+lPVhPHtNUA=
 github.com/coder/websocket v1.8.15/go.mod h1:NX3SzP+inril6yawo5CQXx8+fk145lPDC6pumgx0mVg=
 github.com/klauspost/compress v1.20.4 h1:dD0v/bvxtjCBqQu6sx1TNWkalEY5lNTIe+HY9w8TeNI=
