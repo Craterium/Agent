@@ -44,6 +44,14 @@ func (l *Link) known(id string) error {
 }
 
 func (l *Link) backupHandlers(p *protocol.Peer) {
+	// every archive on this node, so the panel can find ones it has no record of
+	p.Handle(nodeapi.CallBackupList, func(ctx context.Context, _ json.RawMessage) (any, error) {
+		files, err := l.disk.BackupList(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return nodeapi.BackupList{Files: files}, nil
+	})
 	p.Handle(nodeapi.CallBackupArchive, func(ctx context.Context, data json.RawMessage) (any, error) {
 		in, err := decode[nodeapi.BackupArchive](data)
 		if err != nil || in.Server == "" {
