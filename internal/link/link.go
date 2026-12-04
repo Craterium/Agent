@@ -28,6 +28,7 @@ import (
 	"github.com/Craterium/Craterium/pkg/hostinfo"
 	"github.com/Craterium/Craterium/pkg/nodeapi"
 	"github.com/Craterium/Craterium/pkg/protocol"
+	"github.com/Craterium/Craterium/pkg/serverdb"
 	"github.com/Craterium/Craterium/pkg/serverrt"
 	"github.com/Craterium/Craterium/pkg/sftpd"
 )
@@ -49,6 +50,7 @@ type Link struct {
 	dataDir string
 	rt      *serverrt.Manager
 	disk    backupfs.Disk // <data_dir>/backups/<server id>
+	db      *serverdb.Manager
 	log     *slog.Logger
 
 	events chan queued
@@ -85,7 +87,11 @@ func New(panelURL, token, version, dataDir string, log *slog.Logger) (*Link, err
 // SetRuntime wires the server runtime; its events go to the panel.
 func (l *Link) SetRuntime(rt *serverrt.Manager) {
 	l.rt = rt
-	l.disk = backupfs.Disk{Root: filepath.Join(l.dataDir, "backups"), ServerDir: rt.Dir}
+	// each server's own MariaDB (opt-in): started before its server, dumped
+	// into its backups
+	l.db = serverdb.New(l.dataDir, rt.Docker, l.log)
+	rt.SetBeforeStart(l.db.BeforeStart)
+	l.disk = backupfs.Disk{Root: filepath.Join(l.dataDir, "backups"), ServerDir: rt.Dir, DB: l.db}
 	rt.SetListener(func(id string, ev serverrt.Event) { l.events <- queued{id, ev} })
 }
 
@@ -470,6 +476,7 @@ func (l *Link) handlers(p *protocol.Peer) {
 		return nil, fmt.Errorf("unknown stream kind %q (update the agent)", in.Kind)
 	})
 	l.backupHandlers(p)
+	nodeapi.HandleDatabases(p, l.db, l.known)
 	p.Handle(nodeapi.CallUpdate, func(ctx context.Context, data json.RawMessage) (any, error) {
 		in, err := decode[nodeapi.AgentUpdate](data)
 		if err != nil {
