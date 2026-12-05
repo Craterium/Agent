@@ -347,6 +347,12 @@ func runtimeErr(err error) error {
 		return &protocol.RemoteError{Code: nodeapi.CodeNotRunning, Message: err.Error()}
 	case errors.Is(err, serverrt.ErrBusy):
 		return &protocol.RemoteError{Code: nodeapi.CodeBusy, Message: err.Error()}
+	case errors.Is(err, serverrt.ErrProbeUnsupported):
+		return &protocol.RemoteError{Code: nodeapi.CodeProbeUnsupported, Message: err.Error()}
+	case errors.Is(err, serverrt.ErrProbeBusy):
+		return &protocol.RemoteError{Code: nodeapi.CodeProbeBusy, Message: err.Error()}
+	case errors.Is(err, serverrt.ErrNoAnswer):
+		return &protocol.RemoteError{Code: nodeapi.CodeNoAnswer, Message: err.Error()}
 	}
 	return err
 }
@@ -447,6 +453,17 @@ func (l *Link) handlers(p *protocol.Peer) {
 			return nil, errors.New("bad call")
 		}
 		return nil, runtimeErr(l.rt.CommandEcho(in.ID, in.Line, in.Echo))
+	})
+	p.Handle(nodeapi.CallProbe, func(ctx context.Context, data json.RawMessage) (any, error) {
+		in, err := decode[nodeapi.Probe](data)
+		if err != nil || in.ID == "" {
+			return nil, errors.New("bad call")
+		}
+		st, err := l.rt.Probe(ctx, in.ID, in.Kind)
+		if err != nil {
+			return nil, runtimeErr(err)
+		}
+		return st, nil
 	})
 	p.Handle(nodeapi.CallNote, func(ctx context.Context, data json.RawMessage) (any, error) {
 		in, err := decode[nodeapi.Note](data)
