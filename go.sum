@@ -1,7 +1,7 @@
 github.com/BurntSushi/toml v1.6.0 h1:dRaEfpa2VI55EwlIW72hMRHdWouJeRF7TPYhI+AUQjk=
 github.com/BurntSushi/toml v1.6.0/go.mod h1:ukJfTF/6rtPPRCnwkur4qwRxa8vTRFBF0uk2lLoLwho=
-github.com/Craterium/Craterium v0.4.2-0.20261205145700-6ed0e3543b34 h1:2I7ESjx72eYoT49esw8iQw+/7XUioHNRDewoRWSqsUo=
-github.com/Craterium/Craterium v0.4.2-0.20261205145700-6ed0e3543b34/go.mod h1:H3IK0b7nJnhFPkyGLCEDlls6pOuqdf/4N8k5NwS47UY=
+github.com/Craterium/Craterium v0.4.2 h1:m0Eu0ys4/M1wUrCABXW0kQ0q37kb7a7RJ5LdokSt9Sw=
+github.com/Craterium/Craterium v0.4.2/go.mod h1:CzDhoE3YxQ5UsuTX1hTjfNysiAV0l5alZY4Iql/1wA4=
 github.com/coder/websocket v1.8.15 h1:6B2JPeOGlpff2Uz6vOEH1Vzpi0iUz20A+lPVhPHtNUA=
 github.com/coder/websocket v1.8.15/go.mod h1:NX3SzP+inril6yawo5CQXx8+fk145lPDC6pumgx0mVg=
 github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=

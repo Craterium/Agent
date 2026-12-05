@@ -446,7 +446,7 @@ func (l *Link) handlers(p *protocol.Peer) {
 		if err != nil || in.ID == "" {
 			return nil, errors.New("bad call")
 		}
-		return nil, runtimeErr(l.rt.Command(in.ID, in.Line))
+		return nil, runtimeErr(l.rt.CommandEcho(in.ID, in.Line, in.Echo))
 	})
 	p.Handle(nodeapi.CallNote, func(ctx context.Context, data json.RawMessage) (any, error) {
 		in, err := decode[nodeapi.Note](data)
