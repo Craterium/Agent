@@ -9,6 +9,7 @@ import (
 
 	"github.com/Craterium/Craterium/pkg/backupfs"
 	"github.com/Craterium/Craterium/pkg/nodeapi"
+	"github.com/Craterium/Craterium/pkg/progress"
 	"github.com/Craterium/Craterium/pkg/protocol"
 	"github.com/Craterium/Craterium/pkg/serverrt"
 )
@@ -60,14 +61,14 @@ func (l *Link) backupHandlers(p *protocol.Peer) {
 		if err := l.known(in.Server); err != nil {
 			return nil, err
 		}
-		return l.disk.BackupArchive(ctx, in.Server, in.ArchiveRequest)
+		return l.disk.BackupArchive(l.reporting(ctx, in.Server, nodeapi.CallBackupArchive), in.Server, in.ArchiveRequest)
 	})
 	p.Handle(nodeapi.CallBackupUpload, func(ctx context.Context, data json.RawMessage) (any, error) {
 		in, err := decode[nodeapi.BackupUpload](data)
 		if err != nil || in.Server == "" {
 			return nil, errors.New("bad call")
 		}
-		return nil, backupErr(l.disk.BackupUpload(ctx, in.Server, in.File, in.Target))
+		return nil, backupErr(l.disk.BackupUpload(l.reporting(ctx, in.Server, nodeapi.CallBackupUpload), in.Server, in.File, in.Target))
 	})
 	// works for servers this agent no longer knows: the panel deletes the
 	// backups of a server right after the server itself
@@ -97,12 +98,40 @@ func (l *Link) backupHandlers(p *protocol.Peer) {
 		if !l.rt.Stopped(in.Server) {
 			return nil, runtimeErr(serverrt.ErrRunning)
 		}
-		w, err := l.disk.BackupReplace(ctx, in.Server, in.Source)
+		w, err := l.disk.BackupReplace(l.reporting(ctx, in.Server, nodeapi.CallBackupReplace), in.Server, in.Source)
 		if err != nil {
 			return nil, backupErr(err)
 		}
 		return nodeapi.BackupReplaced{Warnings: w}, nil
 	})
+}
+
+// reporting sends the progress of a call on a server to the panel (as
+// nodeapi.NotifyProgress, at most every 250 ms). Panels before it ignore it.
+func (l *Link) reporting(ctx context.Context, server, call string) context.Context {
+	return progress.With(ctx, nodeapi.ProgressReporter(l.notify, server, call, ""))
+}
+
+// backupStoreStream receives a backup archive the panel converted (an
+// uploaded backup) and stores it in this node's backups folder. A full disk
+// is refused before the stream opens; the file is kept only when its size and
+// SHA-256 match what the panel announced.
+func (l *Link) backupStoreStream(ctx context.Context, in nodeapi.StreamOpen) error {
+	if err := l.known(in.Server); err != nil {
+		return err
+	}
+	if in.Size < 0 || len(in.SHA256) != 64 {
+		return errors.New("bad backup.store stream: size and sha256 are required")
+	}
+	if err := l.disk.ReceiveSpace(in.Size); err != nil {
+		return err
+	}
+	c, err := l.openStream(ctx, in.Token)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	return l.disk.BackupReceive(ctx, in.Server, in.Path, c, in.Size, in.SHA256)
 }
 
 // backupStream sends a backup archive to the panel. A missing file fails the

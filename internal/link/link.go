@@ -27,6 +27,7 @@ import (
 	"github.com/Craterium/Craterium/pkg/fileops"
 	"github.com/Craterium/Craterium/pkg/hostinfo"
 	"github.com/Craterium/Craterium/pkg/nodeapi"
+	"github.com/Craterium/Craterium/pkg/progress"
 	"github.com/Craterium/Craterium/pkg/protocol"
 	"github.com/Craterium/Craterium/pkg/serverdb"
 	"github.com/Craterium/Craterium/pkg/serverrt"
@@ -163,7 +164,7 @@ func (l *Link) session(ctx context.Context) error {
 
 	// hello, welcome
 	hello := hostinfo.Describe(ctx, l.version, l.dataDir)
-	hello.Features = []string{nodeapi.FeatureSFTP}
+	hello.Features = []string{nodeapi.FeatureSFTP, nodeapi.FeatureBackupStore}
 	env, _ := protocol.New(protocol.TypeHello, "", hello)
 	hctx, hcancel := context.WithTimeout(ctx, dialTimeout)
 	defer hcancel()
@@ -487,6 +488,8 @@ func (l *Link) handlers(p *protocol.Peer) {
 			return nil, l.downloadStream(ctx, in)
 		case nodeapi.StreamBackupDownload:
 			return nil, l.backupStream(ctx, in)
+		case nodeapi.StreamBackupStore:
+			return nil, l.backupStoreStream(ctx, in)
 		case nodeapi.StreamSFTP:
 			return nil, l.sftpStream(ctx, in)
 		}
@@ -515,6 +518,9 @@ func (l *Link) handlers(p *protocol.Peer) {
 		}
 		defer root.Close()
 		// the context stops a plugin download when the panel gives up
+		if in.ProgressID != "" {
+			ctx = progress.With(ctx, nodeapi.ProgressReporter(l.notify, in.Server, nodeapi.CallFiles, in.ProgressID))
+		}
 		res, err := fileops.DoContext(ctx, root, in.Op, in.Params)
 		return res, fileErr(err)
 	})
