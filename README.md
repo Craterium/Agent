@@ -1,14 +1,48 @@
-# Craterium Agent
+<p align="center">
+  <img src="docs/readme/banner.png" alt="craterium agent" width="1280">
+</p>
 
-Runs Minecraft servers on a node for a [Craterium](https://github.com/Craterium/Craterium) panel.
+<p align="center">
+  Runs Minecraft servers on more machines for a <a href="https://github.com/Craterium/Craterium">Craterium</a> panel.<br>
+  One binary, outbound connection only, no open ports on the node.
+</p>
 
-- **Outbound only.** The agent dials the panel (`wss://<panel>/api/agent/v1/connect`) with the node token. A node needs no open inbound port.
-- **The same runtime as the panel.** Servers run natively (Java on the node) or in Docker, through [`pkg/serverrt`](https://github.com/Craterium/Craterium/tree/main/pkg/serverrt). That is the same code the panel uses for its own local node.
-- **Game traffic goes through the panel.** Players connect to the panel's proxy. For each player the agent opens its own stream to the panel and connects it to the server's port on the node. Each player has their own TCP connection, so a slow player never stalls the others. Every player's traffic does pass through the panel host twice, so the panel's bandwidth limits how many players it can carry.
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="#security-notes">Security</a> ·
+  <a href="https://github.com/Craterium/Craterium">Panel</a>
+</p>
+
+The panel host is a node out of the box. Install the agent on any other machine and its servers show up in the same panel, with the same console, files, backups, players and schedules as the panel's own.
+
+```mermaid
+flowchart LR
+  P([Players]) -- "survival.example.net" --> PX
+  subgraph host["Panel host"]
+    PX[Built-in proxy] --- UI[Craterium panel]
+  end
+  subgraph node["Node"]
+    A[craterium-agent] --> S1[Survival]
+    A --> S2[Creative]
+  end
+  A -- "outbound wss, one stream per player" --> UI
+```
+
+## How it works
+
+- **Outbound only.** The agent dials the panel (`wss://<panel>/api/agent/v1/connect`) with the node token. A node needs no open inbound port, so it can sit behind NAT or a home router.
+- **The same runtime as the panel.** Servers run natively (Java on the node) or in Docker, through [`pkg/serverrt`](https://github.com/Craterium/Craterium/tree/main/pkg/serverrt), the code the panel uses for its own local node.
+- **Players connect through the panel.** Players join on the panel's proxy. For each player the agent opens its own stream to the panel and connects it to the server's port on the node, so a slow player never stalls the others. Every player's traffic passes through the panel host, so the panel's bandwidth limits how many players it can carry.
 - **Servers outlive the agent.** When the agent restarts (for an update), running servers keep running and are reconnected.
-- **Backups stay on the node.** The panel decides when to back up, restore and delete (schedules, retention, pausing saves); the agent writes the archives to `<data_dir>/backups/<server id>` (readable by the agent's user only) and, when S3 is set up in the panel, uploads them from the node. The panel sends the S3 settings with each upload or restore; the agent never stores them. A restore that a crash interrupted is rolled back when the agent starts.
+- **Backups stay on the node.** The panel decides when to back up, restore and delete (schedules, retention, pausing saves). The agent writes the archives to `<data_dir>/backups/<server id>`, readable by the agent's user only. With S3 set up in the panel it uploads them from the node; the panel sends the S3 settings with each job and the agent never stores them. A restore that a crash interrupted is rolled back when the agent starts.
+- **Single files from a backup.** The panel can browse a backup on the node, preview files, and restore chosen files or folders without unpacking the whole archive. Backups uploaded in the panel are sent to the node too, with or without S3.
 
 Not in this version: game traffic straight to the node (players always connect through the panel's proxy).
+
+### Versions
+
+Keep the agent at the version the panel's release notes name. **Agent 0.4.0** goes with **panel 0.6.0** and adds receiving uploaded backups without S3, progress for backups and restores, and browsing backups to restore single files. An older agent keeps working with a newer panel; the panel asks you to update the agent only for the features it lacks.
 
 ## Install
 
@@ -100,7 +134,8 @@ To work against an unreleased panel checkout, use a `go.work` (it is git-ignored
 go work init . ../craterium
 ```
 
-## Releasing
+<details>
+<summary><b>Releasing</b></summary>
 
 Push a tag on main:
 
@@ -115,6 +150,10 @@ git push origin v1.2.0
 - The image `ghcr.io/craterium/agent` is built for linux/amd64 and linux/arm64, pushed as `1.2.0`, `1.2`, `1` and `latest` (pre-releases such as `v1.3.0-rc.1` get only their own tag; `v0.x` gets no major tag), signed with cosign, with SBOM and provenance, and scanned with Trivy (report only).
 
 `install.sh` checks the signature for the identity `https://github.com/Craterium/Agent/.github/workflows/release.yml@refs/tags/<tag>`: keep the signing in `release.yml`. Test a release locally without publishing with `make snapshot` (needs GoReleaser).
+
+The README banner comes from the panel repository: `python3 docs/readme/banner.py agent <path to this repo>/docs/readme`.
+
+</details>
 
 ## License
 
