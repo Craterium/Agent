@@ -163,7 +163,7 @@ func (l *Link) session(ctx context.Context) error {
 
 	// hello, welcome
 	hello := hostinfo.Describe(ctx, l.version, l.dataDir)
-	hello.Features = []string{nodeapi.FeatureSFTP}
+	hello.Features = []string{nodeapi.FeatureSFTP, nodeapi.FeatureBackupBrowse}
 	env, _ := protocol.New(protocol.TypeHello, "", hello)
 	hctx, hcancel := context.WithTimeout(ctx, dialTimeout)
 	defer hcancel()
@@ -489,10 +489,13 @@ func (l *Link) handlers(p *protocol.Peer) {
 			return nil, l.backupStream(ctx, in)
 		case nodeapi.StreamSFTP:
 			return nil, l.sftpStream(ctx, in)
+		case nodeapi.StreamBackupRead, nodeapi.StreamBackupZip:
+			return nil, l.browseHost().Stream(ctx, in)
 		}
 		return nil, fmt.Errorf("unknown stream kind %q (update the agent)", in.Kind)
 	})
 	l.backupHandlers(p)
+	nodeapi.HandleBackupBrowse(p, l.browseHost())
 	nodeapi.HandleDatabases(p, l.db, l.known)
 	p.Handle(nodeapi.CallUpdate, func(ctx context.Context, data json.RawMessage) (any, error) {
 		in, err := decode[nodeapi.AgentUpdate](data)
